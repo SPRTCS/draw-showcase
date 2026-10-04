@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/app-icon.png" width="144" alt="Draw app icon">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/app-icon-dark.png">
+    <img src="assets/app-icon.png" width="144" alt="Draw app icon">
+  </picture>
 </p>
 
 # Draw
@@ -197,6 +200,7 @@ The Quick Look thumbnail and preview extensions reuse the app's Core Graphics re
 draw-showcase/
 ├── assets/
 │   ├── app-icon.png
+│   ├── app-icon-dark.png
 │   └── hero.svg
 ├── snippets/
 │   ├── deterministic-rough-line.swift
