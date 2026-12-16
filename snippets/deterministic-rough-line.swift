@@ -1,8 +1,17 @@
+// Draw: a deterministic port of the rough.js line generator
+//
+// What it is: the generator behind Draw's hand-drawn look, a Swift port of rough.js including its Lehmer PRNG.
+//
+// Why it is interesting: every element stores a seed, so the wobble is the same on every redraw, export (PNG, SVG, PDF),
+// Quick Look thumbnail and collaborator's screen. Without it, shapes would shimmer while panning.
+//
+// Excerpt, trimmed for reading.
+
 import SwiftUI
 
 /// Curated excerpt: Draw's hand-drawn look is a Swift port of the rough.js algorithm.
 /// Every element stores a seed, so its wobble is identical on every redraw, export,
-/// device and collaborator — the sketch never "shimmers" while you pan or zoom.
+/// device and collaborator, the sketch never "shimmers" while you pan or zoom.
 
 /// Deterministic PRNG (the same Lehmer LCG rough.js uses).
 struct RoughRandom {
@@ -48,7 +57,7 @@ struct RoughGenerator {
                       control1: c1, control2: c2)
     }
 
-    /// Two overlapping passes — the signature hand-drawn look.
+    /// Two overlapping passes, the signature hand-drawn look.
     mutating func strokeLine(_ path: inout Path, _ a: CGPoint, _ b: CGPoint) {
         line(&path, a, b, overlay: false)
         line(&path, a, b, overlay: true)

@@ -1,229 +1,139 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/app-icon-dark.png">
-    <img src="assets/app-icon.png" width="144" alt="Draw app icon">
-  </picture>
-</p>
-
 # Draw
 
-> A native, hand-drawn whiteboard for iPhone, iPad and Mac — with a built-in MCP server, so AI agents can read, sketch and rearrange your boards right next to you.
+![Draw: a native whiteboard for iPhone, iPad and Mac that AI agents can draw on too. An iPad shows the Diagram from Text sheet with a generated flowchart; an iPhone shows a board with three frames.](assets/hero.png)
 
-**Platforms:** iPhone · iPad · macOS · Quick Look · Share extension · App Intents<br>
-**Status:** Internal TestFlight beta on iOS and macOS, built and distributed with Xcode Cloud.
+Draw is a native, hand-drawn whiteboard for iPhone, iPad and Mac. It turns a written description into a diagram with Apple's on-device model, and lets AI agents edit boards through a local MCP server, with every change visible and undoable.
 
-This is a public showcase repository. The production source code remains private; the architecture notes and selected excerpts here are published for portfolio review.
+[![App Store](https://img.shields.io/badge/App_Store-live-0D96F6?style=flat-square&logo=apple&logoColor=white)](https://apps.apple.com/us/app/draw-native-whiteboard/id6815704744)
+![Platforms](https://img.shields.io/badge/platforms-iOS_·_iPadOS_·_macOS_26-111111?style=flat-square)
+![Swift](https://img.shields.io/badge/Swift_6-SwiftUI-F05138?style=flat-square&logo=swift&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-490_XCTest_cases-2EA44F?style=flat-square)
+![MCP](https://img.shields.io/badge/MCP-Streamable_HTTP-6E56CF?style=flat-square)
 
-![Draw in one picture: an AI agent edits boards on the Mac over MCP, boards sync to iPhone and iPad, strokes become shapes and handwriting becomes text](assets/hero.svg)
+## At a glance
 
-<sub>Illustration drawn with rough.js — the same algorithm Draw ports to Swift for its sketchy look.</sub>
-
----
+<table>
+<tr><td width="150"><strong>Status</strong></td><td>Live on the App Store for iPhone, iPad and Mac, version 1.2 (first release October 2026). Free.</td></tr>
+<tr><td width="150"><strong>Role</strong></td><td>Designed and built by Arman Samary: product, rendering, input, agent interface, collaboration, release.</td></tr>
+<tr><td width="150"><strong>Stack</strong></td><td>One SwiftUI multiplatform target, Swift 6. Core Graphics, Vision, FoundationModels, Network.framework, Multipeer Connectivity, GroupActivities, App Intents, Quick Look. No third-party packages.</td></tr>
+<tr><td width="150"><strong>Size</strong></td><td>About 31k lines of Swift, plus 11k lines of tests with about 490 test cases (December 2026).</td></tr>
+<tr><td width="150"><strong>Interesting for</strong></td><td>On-device LLM features that fail gracefully, MCP server design and agent safety, deterministic rendering, conflict-free collaboration.</td></tr>
+</table>
 
 ## What it does
 
-Draw is an Excalidraw-style whiteboard built as **one native SwiftUI app** instead of a web canvas in a wrapper. It feels at home with a trackpad, a keyboard, a finger or an Apple Pencil, and it treats AI agents as first-class collaborators.
+- **Sketch and organise.** Pens, highlighter, shapes, arrows that stay attached to shapes, sticky notes, images and SF Symbols, drawn with a deterministic hand-drawn look. Nine templates, from Kanban to SWOT.
+- **Diagram from Text.** Describe a process and Draw drafts a flowchart or mind map with Apple Intelligence, entirely on the device. You see a live preview and the Mermaid text, edit either, then insert. Mermaid import and Auto Arrange work on any diagram.
+- **Built for Apple Pencil.** Pressure-sensitive strokes, hold a stroke to snap it into a clean shape, and on-device handwriting-to-text with Vision.
+- **Frames become slides.** Present frames as slides with a laser pointer. With a second display, the Mac (and iPhone or iPad with an external screen) shows a presenter view with speaker notes. Objects can link to frames.
+- **AI agents as collaborators.** On the Mac, a local MCP server with 34 tools lets Claude Code, Codex or other clients read, draw, lay out and export boards. Draw itself ships no AI service and no account.
+- **Part of the system.** `.draw` files in iCloud Drive, Quick Look thumbnails and PDF previews, Spotlight, Shortcuts and Siri, a share extension, and export to PNG, SVG, PDF, Excalidraw and HTML.
+- **Collaboration (beta).** Nearby devices without internet, or SharePlay in FaceTime, with live cursors and laser pointers.
 
-- **Hand-drawn diagrams** — rectangles, diamonds, ellipses, arrows, lines, pen, highlighter, text, sticky notes, images and SF Symbols, rendered with a deterministic sketchy look (three roughness levels, hachure, cross-hatch, solid fills)
-- **Arrows that stay attached** — arrows dock to shapes and follow them; ⌘+arrow key, Tab or the “+” handles grow flowcharts and mind maps in seconds
-- **Hold to shape** — draw a rough box, keep the pen still, and it becomes a clean rectangle while your finger is still down
-- **Handwriting → text** — selected strokes are read on device with Apple Vision (German and English)
-- **Frames and presentations** — named frames clip their content and double as slides, with a laser pointer and a slide organiser
-- **Mermaid import** — paste a `flowchart` and get an auto-laid-out, editable diagram
-- **Agents as co-pilots** — Claude Code, Codex or Claude Desktop connect to the Mac app over MCP; their edits appear live with a named cursor and stay undoable with ⌘Z
-- **Collaboration (beta)** — nearby devices without internet, or SharePlay in FaceTime and Messages, with live cursors and laser pointers
-- **Everywhere in the system** — iCloud Drive documents, Quick Look thumbnails and PDF previews, Spotlight, Shortcuts and Siri, “Send to Draw” from any share sheet
-- **Export** — PNG, vector SVG and PDF (one page per frame), Excalidraw JSON, HTML and printing
+![Three real Draw screens: an iPad board with three frames used as slides, the iPhone properties sheet with stroke and fill colours, and the iPhone symbol picker.](assets/gallery.png)
 
----
+## The hard parts
 
-## Why I built it
+### 1. An on-device model that is allowed to be wrong
 
-Whiteboards are where I think. Excalidraw nailed the feeling of a sketch that is good enough to share but never pretends to be finished — yet on Apple devices it lives in a browser tab: no Apple Pencil pressure, no Quick Look, no Shortcuts, no system share sheet, no real document model.
+**Problem.** Apple's on-device model is small. Asked for a diagram, it invents arrow targets, uses labels where IDs belong, strings a mind map into one long chain and sometimes refuses or runs out of context. Users must never get a broken board, and the description must not leave the device.
 
-At the same time, AI agents became genuinely good at structure — turning a description into a flowchart, tidying a messy board, explaining an architecture — but they had nowhere native to draw.
+**Decision.** Generation is guided: `@Generable` types with `@Guide` constraints mean the model can only answer with a diagram type, at most 24 nodes and a list of edges, sampled greedily. The draft then goes through a strict validator that repairs what is safe (labels used as IDs, a mind map that is a chain becomes a star, a node with labelled answers becomes a decision) and explains what is not, in a sentence the model can act on. Exactly one corrective retry follows, then a lenient pass that drops broken arrows. The output is Mermaid text, not shapes: the person sees a rendered preview and the text, can correct both, and the insert is one Undo step. Every model error maps to a message the person can act on (turn on Apple Intelligence, shorten the text, rephrase).
 
-So the goals for Draw were:
+**Trade-off.** Mermaid as the hand-over limits diagrams to what the importer can express. In return, the AI step is reviewable and the same importer, layout and undo path serve both humans and the model. The model sits behind a protocol, so tests run the full pipeline, including the retry and every error mapping, without Apple Intelligence. See [`snippets/diagram-from-text.swift`](snippets/diagram-from-text.swift).
 
-- **native first** — one SwiftUI codebase that behaves like a Mac app on the Mac and like an iPad app with a Pencil;
-- **the sketch stays a sketch** — deterministic, hand-drawn rendering that looks identical in the canvas, in exports and on every collaborator's screen;
-- **agents work *with* you, not instead of you** — every agent edit is visible, attributable and undoable;
-- **local by default** — the MCP server never leaves `127.0.0.1`, recognition runs on device, collaboration works without internet;
-- **open formats** — boards are JSON close to the Excalidraw format and round-trip to Excalidraw.
+```swift
+let response = try await session.respond(to: prompt, generating: GeneratedDiagram.self,
+                                         options: GenerationOptions(samplingMode: .greedy))
+// …
+case .failure(let problem):   // e.g. "An arrow uses the id \"n7\", which is not the id of a node."
+    let second = try await generator.draft(instructions: instructions,
+                                           prompt: prompt(for: description, correcting: problem.reason))
+```
 
----
+### 2. Agents that work next to you, not behind your back
+
+**Problem.** An agent that silently rewrites a board is a liability. The user needs to see what changed, by whom, and get it back.
+
+**Decision.** Every MCP change runs through the same document and `UndoManager` as a user edit, as one step named "Agent: …". A violet pointer labelled with the client's name moves to each change and the changed objects glow; the view follows new content, but never while the user is dragging, zooming or typing. The agent's `undo` tool only undoes agent steps unless it passes `force`, and tools refuse to act while the user is mid-gesture. Locked objects are protected the same way. The other direction works too: the user can mark objects for the agent with a note, which the agent reads with `get_requests` and closes with `resolve_request`.
+
+**Trade-off.** Agents get "try again in a moment" errors while the user is busy. That keeps the user in control of their own pointer. Tools are shaped for models: unknown keys come back as warnings with "did you mean" suggestions, large boards are paged, and `layout_diagram` and `add_mermaid` let an agent describe structure while Draw does the placement. See [`snippets/mcp-agent-guards.swift`](snippets/mcp-agent-guards.swift).
+
+### 3. "Local" is not a security boundary
+
+**Problem.** The MCP server binds to `127.0.0.1`, but any web page in the user's browser can still send requests to localhost, and DNS rebinding can point a foreign domain at it.
+
+**Decision.** Every request must carry a loopback `Host` with the server's port, no foreign browser `Origin`, a JSON body (which rules out browser "simple" form posts) and, unless the user switches it off, a bearer token stored in the Keychain, compared in constant time. The protocol version is negotiated per session (2024-11-05 to 2025-11-25). Under the App Sandbox, file tools reach only the chosen boards folder (a security-scoped bookmark), Downloads and boards the app already knows, and exports never overwrite.
+
+**Trade-off.** Clients need the token in their configuration. Draw generates ready-made config for Claude Code, Codex, Cursor and Claude Desktop, with the token hidden until revealed. The server exists only on the Mac, because iOS does not allow long-running servers; boards in iCloud Drive carry agent edits to iPhone and iPad.
+
+### 4. The sketch is deterministic
+
+**Problem.** Hand-drawn lines are random by nature. Re-rolled on every frame, shapes would shimmer while panning, exports would differ from the canvas, and two collaborators would see different drawings.
+
+**Decision.** Every element carries a seed, and Draw ports the rough.js generator, including its Lehmer PRNG, to Swift. One geometry pipeline feeds the canvas, PNG, SVG, PDF (one page per frame), printing and the Quick Look extensions. While the pen is down, the live stroke lives on its own layer and is committed as one undo step when it lifts, so the document is not copied at pen-sample rate. Shape recognition ("hold to shape") is plain geometry: resampling, a closure test, Ramer-Douglas-Peucker corners and fit errors, so it answers while the pen is still down and works offline.
+
+**Trade-off.** Porting rough.js means owning its quirks in Swift. See [`snippets/deterministic-rough-line.swift`](snippets/deterministic-rough-line.swift).
+
+### 5. Collaboration that converges, also offline
+
+**Problem.** Two people can edit one board nearby, over SharePlay, or each on their own copy offline, and the copies must merge when they meet again.
+
+**Decision.** One merge model for all three: per-element last-writer-wins registers stamped by a hybrid logical clock. Content and z-order are separate registers, so a restyle and a reorder of the same object both survive; z-order uses fractional indices. Stamps, tombstones (kept 30 days) and indices are stored in the `.draw` file. Stamps more than five minutes ahead of the local clock are rejected, so one device with a wrong clock cannot win every conflict. SharePlay messages stay below 60 KB; large boards are chunked and images travel once, checksum-verified.
+
+**Trade-off.** Last-writer-wins per element can drop one side of a concurrent edit to the same object. For a whiteboard that is acceptable, and a pre-merge snapshot can be restored. Collaboration is still labelled beta. See [`snippets/hybrid-clock-merge.swift`](snippets/hybrid-clock-merge.swift).
 
 ## Architecture
 
 ```mermaid
-flowchart TB
-    subgraph Agents["AI agents"]
-        CC["Claude Code · Codex · Claude Desktop"]
-    end
-
-    subgraph Mac["Draw for Mac"]
-        MCP["MCP server<br/>Streamable HTTP · 127.0.0.1 only<br/>bearer token in Keychain"]
-        Tools["~33 tools · resources · prompts<br/>validation + did-you-mean warnings"]
-        Registry["Board registry<br/>open boards with stable IDs"]
-    end
-
-    subgraph Core["Shared SwiftUI core (iOS + macOS)"]
-        Editor["BoardEditor<br/>tools · selection · undo · camera"]
-        Model["Scene model<br/>elements · frames · bindings · spatial index"]
-        Render["ElementRenderer<br/>rough.js port · one geometry for canvas, PNG, SVG, PDF"]
-        Recognize["Shape recognizer · Vision handwriting"]
-    end
-
-    subgraph Sync["Sharing and collaboration"]
-        Doc[".draw documents<br/>DocumentGroup · iCloud Drive"]
-        Merge["SceneMerge<br/>per-element LWW · hybrid logical clock"]
-        Peer["Multipeer (nearby) · SharePlay"]
-    end
-
-    subgraph System["System integration"]
-        QL["Quick Look thumbnail + PDF preview"]
-        Intents["App Intents · Siri · Spotlight"]
-        Share["Share extension → App Group inbox"]
-    end
-
-    CC -->|JSON-RPC| MCP --> Tools --> Registry --> Editor
-    Editor --> Model --> Render
-    Recognize --> Editor
-    Editor <--> Doc
-    Editor <--> Merge <--> Peer
-    Render --> QL
-    Intents --> Doc
-    Share --> Editor
+flowchart LR
+    Agent["AI agent (Claude Code, Codex)"] -->|"HTTP JSON-RPC, token"| MCP["MCP server, 127.0.0.1, Mac only"]
+    MCP -->|"Agent: … undo steps"| Editor["BoardEditor: tools, selection, undo, camera"]
+    Input["Touch, Pencil, trackpad, keyboard"] --> Editor
+    DFT["Diagram from Text (FoundationModels)"] -->|"Mermaid text, reviewed"| Mermaid["Mermaid import + auto layout"]
+    Mermaid --> Editor
+    Editor --> Doc["BoardDocument (.draw JSON)"]
+    Doc --> iCloud["iCloud Drive"]
+    Editor --> Render["ElementRenderer: rough.js port"]
+    Render --> Export["PNG, SVG, PDF, print"]
+    Render --> QL["Quick Look extensions"]
+    Editor <--> Merge["SceneMerge: LWW + hybrid clock"]
+    Merge <--> Peers["Multipeer, SharePlay"]
+    Intents["App Intents, Spotlight, Share extension"] --> Doc
 ```
 
-The MCP server only exists on the Mac, because iOS does not allow long-running servers. Agents therefore work through the Mac, and boards saved in iCloud Drive appear on iPhone and iPad automatically.
+Module boundaries, data flow, failure modes and the security model are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the rendering, input, merge, agent and system-integration boundaries.
+## Quality
 
----
+- **About 490 XCTest cases.** Unit tests on macOS cover the editor, MCP tools and agent flows (43 tests), Diagram from Text and Auto Arrange (23), merge and transports, rendering, the Mermaid parser, frames, ink and system integration.
+- **15 XCUITests** walk through drawing, inserting, frames, export and the toolbar on iPhone and iPad simulators. A launch argument disables onboarding and animations, exposes canvas objects to accessibility, and can simulate Apple Intelligence states.
+- **Release path:** `project.yml` (XcodeGen) is the source of truth; the generated project and shared scheme are committed. Xcode Cloud archives iOS and macOS on every push to `main` and delivers to internal TestFlight; App Store releases are a manual step.
+- The App Store screenshots are real captures of the 1.2 build, including a diagram the on-device model actually generated.
 
-## Tech stack
+## Limits and next steps
 
-| Layer | Technology |
+- Diagram from Text needs a device with Apple Intelligence. Other devices can still paste Mermaid.
+- The MCP server runs only on the Mac. iPhone and iPad receive agent edits through iCloud Drive, not live.
+- Nearby collaboration and SharePlay are in beta.
+- Orthogonal arrow routing is simpler than Excalidraw's elbow router.
+
+## In this repo
+
+| File | Why it is worth reading |
 |---|---|
-| App | SwiftUI multiplatform (iOS 26 / macOS 26), Swift 6 strict concurrency, AppKit/UIKit input bridges |
-| Documents | `ReferenceFileDocument` + `DocumentGroup`, Excalidraw-compatible JSON, iCloud Drive, security-scoped bookmarks |
-| Rendering | Swift port of rough.js, Core Graphics renderer shared by canvas, PNG, SVG, PDF, printing and Quick Look |
-| Input | Apple Pencil pressure, coalesced + predicted touches, hover preview, double-tap / squeeze, trackpad pinch |
-| Recognition | Geometric shape recogniser, Vision `RecognizeTextRequest` (on device) |
-| Agents | Embedded MCP server on Network.framework: Streamable HTTP, SSE, resource subscriptions, prompts |
-| Collaboration | Multipeer Connectivity, GroupActivities (SharePlay), `GroupSessionJournal` for images |
-| System | App Intents, Spotlight (Core Spotlight), Quick Look extensions, Share extension, App Groups |
-| Localisation | String Catalogs, German and English |
-| Testing | XCTest (editor, MCP, merge, rendering, parser) and XCUITest on iPhone and iPad simulators |
-| Build and release | XcodeGen, Xcode Cloud, TestFlight, App Sandbox |
-
-The private repository contains roughly **25k lines of first-party Swift** for the app and its extensions, plus **8.4k lines of tests** (about **370 test cases**).
+| [`snippets/diagram-from-text.swift`](snippets/diagram-from-text.swift) | Guided generation, a validator that talks back to the model, one retry, and a reviewable hand-over. |
+| [`snippets/mcp-agent-guards.swift`](snippets/mcp-agent-guards.swift) | Loopback hardening for a local HTTP MCP server, and the undo rules for agent edits. |
+| [`snippets/hybrid-clock-merge.swift`](snippets/hybrid-clock-merge.swift) | Per-element LWW registers with a hybrid logical clock and clock-skew rejection. |
+| [`snippets/deterministic-rough-line.swift`](snippets/deterministic-rough-line.swift) | A seeded rough.js port, so canvas, exports and peers draw the same wobble. |
+| [`snippets/handwriting-vote.swift`](snippets/handwriting-vote.swift) | Making Vision read whiteboard handwriting by rendering variants and voting. |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Modules, rendering, agent boundary, collaboration and failure modes. |
 
 ---
 
-## Selected engineering decisions
+The production source is private. I'm happy to walk through it or grant read-only access for interviews:
+[armansamary@gmail.com](mailto:armansamary@gmail.com)
 
-### 1. The sketch is deterministic
+More work: [github.com/SPRTCS](https://github.com/SPRTCS)
 
-Rough, hand-drawn lines are random by nature. If that randomness were re-rolled on every frame, shapes would shimmer while you pan, exports would differ from the canvas, and two collaborators would see two different drawings.
-
-Every element therefore carries a **seed**, and Draw ports the rough.js generator — including its exact Lehmer PRNG — to Swift. The same seed yields the same wobble in the live canvas, PNG, SVG, PDF, Quick Look thumbnail and on every peer. Canvas and exporters share one geometry pipeline, so “what you see” really is “what you export”.
-
-See [`snippets/deterministic-rough-line.swift`](snippets/deterministic-rough-line.swift).
-
-### 2. A live pen stroke never touches the document
-
-Writing with an Apple Pencil produces up to 240 samples per second. Appending each one to the document would copy the scene, invalidate render caches and re-run SwiftUI for the whole board.
-
-While the pen is down, the stroke lives in a separate `LiveStroke` layer: samples append in O(1), the outline is built in fixed-size pieces of which only the last one is rebuilt, predicted touches are drawn ahead of the pen to hide latency (and never stored), and late pressure estimates from the Pencil are patched in place. Only when the pen lifts is the simplified stroke committed to the board — as one undo step. A spatial index keeps hit testing, culling, box selection and snapping fast on large boards.
-
-### 3. Hold to shape is geometry, not a model
-
-“Draw a box and hold” must answer in a few milliseconds, work offline and never turn handwriting into a rectangle by accident. Instead of an ML model, the recogniser resamples the stroke, tests whether it closes, finds corners with Ramer–Douglas–Peucker and accepts a shape only when its fit error is small. Near-axis rotations snap straight, near-circles become circles, spirals are rejected because they never meet their start.
-
-The recognised shape replaces the stroke **while the pen is still down**, with a haptic tick, and keeps scaling until you let go.
-
-See [`snippets/shape-recognizer.swift`](snippets/shape-recognizer.swift).
-
-### 4. Handwriting recognition by committee
-
-Apple Vision is excellent at photographed text but unreliable on sparse whiteboard strokes — especially big block letters drawn with a mouse. Experiments showed it reads best at about 32 px letter height with strokes ~15 % of that height in a wide image, and that it occasionally swaps letters at one particular size (“HI” → “IH”).
-
-Draw normalises the selected strokes independently of zoom and pen width, renders **five variants**, and lets them vote; recogniser settings escalate (accurate → language detection → fast) only when nothing is found. The recogniser is injectable, so the voting logic is unit-tested without Vision.
-
-See [`snippets/handwriting-vote.swift`](snippets/handwriting-vote.swift).
-
-### 5. Agents are visible, attributable and undoable
-
-An agent that silently rewrites your board is a liability. In Draw, every MCP change goes through the same editor and undo stack as a user edit. A violet cursor labelled with the client's name (“Claude Code”) glides to each change and changed objects briefly glow; the view follows new content — but never while you are dragging, zooming or typing.
-
-The conversation also works the other way: you can **mark objects for the agent** with a note. The request is stored in the board, shown as a badge, read by the agent via `get_requests` and answered with `resolve_request`. Agents can only undo their own changes unless they explicitly force it, and locked objects are protected the same way.
-
-Tools are designed for language models: unknown keys come back as warnings with suggestions (“did you mean `strokeColor`?”), large boards are paged or summarised, and `layout_diagram` / `add_mermaid` let an agent describe *structure* while Draw handles placement.
-
-### 6. Local is not automatically safe
-
-Binding the MCP server to `127.0.0.1` keeps it off the network, but any web page in the user's browser can still try to talk to localhost, and DNS rebinding can make a foreign domain resolve to it. Draw therefore validates the `Host` header, rejects foreign browser `Origin`s, accepts only JSON bodies (blocking “simple” form posts), negotiates `MCP-Protocol-Version` per session and requires a bearer token stored in the Keychain, compared in constant time.
-
-File access is bounded too: under App Sandbox the server can only open boards in the chosen boards folder (kept via security-scoped bookmark), `~/Downloads` and already known boards, and exports never overwrite.
-
-See [`snippets/mcp-loopback-guard.swift`](snippets/mcp-loopback-guard.swift).
-
-### 7. Collaboration that converges — even offline
-
-Two people can edit the same board nearby, over SharePlay, or each on their own copy offline. All three cases use one merge model: **per-element last-writer-wins registers** stamped by a **hybrid logical clock**. Content and z-order are separate registers, so a concurrent restyle and reorder of the same object both survive; z-order uses fractional indices that only re-index the objects that actually moved.
-
-Stamps, deletion records (kept 30 days) and z-indices are persisted in the `.draw` file, so diverged copies merge correctly when they meet again. Stamps too far in the future are rejected, so a device with a wrong clock cannot win every conflict. SharePlay messages stay under 60 KB; large boards are chunked, images travel once through `GroupSessionJournal` and are verified by checksum.
-
-See [`snippets/hybrid-clock-merge.swift`](snippets/hybrid-clock-merge.swift).
-
-### 8. The app is the platform's citizen, not just a canvas
-
-The Quick Look thumbnail and preview extensions reuse the app's Core Graphics renderer without the editor, so Finder, Files and Spotlight show real boards — the preview is a vector PDF with one page per frame. App Intents expose “create board from template”, “add note”, “add image” and “export as image” to Shortcuts and Siri; when the board is closed, changes are written through coordinated file access so iCloud never sees a half-written file. The Share extension drops text, links and images into an App Group inbox that is only cleared once the items have landed on a board — nothing is lost if Draw isn't running.
-
----
-
-## Product principles
-
-- **Sketches invite feedback.** A hand-drawn look signals “this is a draft, change it”.
-- **Native beats familiar.** Excalidraw's ideas, Apple's interaction model: Pencil, keyboard, menus, Quick Look, Shortcuts.
-- **An agent's work must be reviewable.** Visible cursor, highlighted changes, one ⌘Z away.
-- **Local first, cloud optional.** Recognition on device, MCP on loopback, collaboration without internet.
-- **Open formats are a feature.** Boards round-trip to Excalidraw and export to SVG and PDF.
-
----
-
-## Repository layout
-
-```text
-draw-showcase/
-├── assets/
-│   ├── app-icon.png
-│   ├── app-icon-dark.png
-│   └── hero.svg
-├── snippets/
-│   ├── deterministic-rough-line.swift
-│   ├── handwriting-vote.swift
-│   ├── hybrid-clock-merge.swift
-│   ├── mcp-loopback-guard.swift
-│   └── shape-recognizer.swift
-├── ARCHITECTURE.md
-├── LICENSE
-├── README.md
-└── SECURITY.md
-```
-
-The private production repository additionally contains the multiplatform SwiftUI app, the Quick Look and Share extensions, the MCP server and tools, collaboration transports, unit and UI tests, localisation catalogs, release configuration and signing setup.
-
----
-
-## Full source
-
-The full production source is private, but I am happy to grant read-only access for technical interviews. Reach out on [LinkedIn](https://www.linkedin.com/in/arman-samary-7a7104182/) or by email at [armansamary@gmail.com](mailto:armansamary@gmail.com).
-
----
-
-## License
-
-The selected excerpts in this repository are released under the [MIT License](LICENSE). The Draw application, branding, product design, documentation and full private codebase remain proprietary. Draw's Excalidraw-compatible format and alignment logic reference the MIT-licensed [Excalidraw](https://github.com/excalidraw/excalidraw) project; the hand-drawn renderer is a Swift port of the MIT-licensed [rough.js](https://github.com/rough-stuff/rough) algorithm.
+The code excerpts in `snippets/` are MIT-licensed. Draw's name, icon, screenshots and the app itself are not. See [LICENSE](LICENSE). The renderer is a Swift port of [rough.js](https://github.com/rough-stuff/rough) (MIT), and the Excalidraw format support and alignment logic follow [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT).

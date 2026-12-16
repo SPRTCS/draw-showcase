@@ -1,3 +1,13 @@
+// Draw: on-device handwriting recognition by vote
+//
+// What it is: "Convert to text" for selected pen strokes, using Apple Vision on the device.
+//
+// Why it is interesting: Vision is tuned for photographed text, not sparse whiteboard strokes. The code renders the strokes
+// in several normalised variants and lets the results vote, escalating recognizer settings only
+// when nothing is found. The recognizer is injectable, so the voting logic is tested without Vision.
+//
+// Excerpt, trimmed for reading.
+
 import CoreGraphics
 import Vision
 
@@ -5,7 +15,7 @@ import Vision
 ///
 /// Vision is tuned for photographed text, not sparse whiteboard strokes. Measured on
 /// synthetic block letters, it reliably read ~32 px letters with strokes ~15 % of the
-/// letter height in a wide image — and sometimes swapped letters at one particular size
+/// letter height in a wide image, and sometimes swapped letters at one particular size
 /// ("HI" read as "IH"). So Draw normalises the strokes into several renderings and lets
 /// them vote, escalating through recognizer settings only when nothing is found.
 enum HandwritingRecognizer {

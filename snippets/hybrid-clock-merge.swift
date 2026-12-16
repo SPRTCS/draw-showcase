@@ -1,3 +1,13 @@
+// Draw: per-element last-writer-wins merge with a hybrid logical clock
+//
+// What it is: the merge used by nearby collaboration (Multipeer), SharePlay and diverged offline copies.
+//
+// Why it is interesting: one merge model covers live and offline editing. Content and z-order are separate registers,
+// so a concurrent restyle and reorder of the same object both survive, and stamps from a device
+// with a clock far in the future are rejected.
+//
+// Excerpt, trimmed for reading.
+
 import Foundation
 
 /// Curated excerpt: collaboration (nearby Multipeer and SharePlay) and offline edits merge
@@ -5,7 +15,7 @@ import Foundation
 ///
 /// * Content and z-order are separate registers, so a concurrent restyle and a reorder of
 ///   the same object both survive.
-/// * Stamps are milliseconds — max(now, last + 1, received) — so offline edits order by time
+/// * Stamps are milliseconds, max(now, last + 1, received), so offline edits order by time
 ///   and online edits stay causal.
 /// * Stamps more than five minutes ahead of this device's clock are rejected, so one device
 ///   with a wrong clock cannot push every later edit into the future.
